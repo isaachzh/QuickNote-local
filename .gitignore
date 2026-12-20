@@ -1,0 +1,15 @@
+node_modules/
+dist/
+dist_electron/
+*.log
+.env*
+*.sqlite*
+*.db
+*.bak
+*.tmp
+*.zip
+vault-backup*.json
+encrypted-backups/
+local-data/
+user-data/
+.firebase/
