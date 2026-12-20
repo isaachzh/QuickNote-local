@@ -1,6 +1,6 @@
 # IsaacNote Local
 
-A lightweight desktop notebook for capturing ideas without interrupting your workflow. Open the floating editor at your cursor with a global keyboard shortcut, write a quick note, and return to your work. The app keeps notes, versions and backups on your device.
+A lightweight desktop notebook for capturing ideas without interrupting your workflow. Press **Alt+Q** to open the floating editor at your cursor, write a quick note and return to your work. The app keeps notes, versions and encrypted backups on your device.
 
 ![IsaacNote floating desktop editor](docs/desktop.png)
 
@@ -14,16 +14,33 @@ A lightweight desktop notebook for capturing ideas without interrupting your wor
 - Passphrase-protected local vault and encrypted portable backups. No account, API key or cloud service is required.
 - Separate compact task widget for routines and to-dos.
 
-## Quick start
+## Getting started
 
-Install [Node.js](https://nodejs.org/) 22.12 or newer. Download or clone this repository and open a terminal in the project folder. The initial dependency installation requires an internet connection.
+You need [Node.js](https://nodejs.org/) 22.12 or newer and an internet connection for the first setup. Node.js also installs npm, the tool used to download the app's dependencies.
 
-```sh
-npm ci
-npm run desktop
-```
+1. Install Node.js from the official website.
+2. On this GitHub page, select **Code → Download ZIP**. Extract the ZIP file and open the folder containing `package.json`.
+3. Open a terminal in that folder. On Windows, click the File Explorer address bar, type `cmd` and press Enter. On macOS or Linux, open Terminal, type `cd` followed by a space, drag the folder into Terminal and press Enter.
+4. Run the command below and wait for it to finish. You only need to do this after downloading the project or updating its dependencies.
 
-On first launch, create a passphrase of at least ten characters and confirm it. Choose a long, unique passphrase and keep it somewhere secure. Create your first note and start typing. IsaacNote starts with an empty vault.
+   ```sh
+   npm ci
+   ```
+
+5. Run the next command to build and launch the desktop notebook.
+
+   ```sh
+   npm run desktop
+   ```
+
+The notebook window will open. Keep the terminal running while you use IsaacNote. If the window is hidden, press **Alt+Q** or open it from the system tray (the small icons beside the clock on Windows).
+
+### Create your first note
+
+1. On the welcome screen, enter a new passphrase of at least ten characters, confirm it and select **Create & unlock**. Keep this passphrase safe because it cannot be reset.
+2. Select **Create your first note**. Click the note title to rename it, for example, `Project ideas`.
+3. Type a few lines, then select text to apply formatting. The note saves automatically as you work.
+4. Press **Alt+Q** to hide the notebook and press it again to reopen it. When you finish, use **Quit** from the tray menu so the app can save any remaining changes.
 
 ![First-launch vault setup](docs/lock.png)
 
@@ -41,30 +58,30 @@ The tray menu also opens the notebook and task widget and lets you quit the appl
 
 ### Browser edition
 
-The same editor can run locally in a browser, with no native floating window, global shortcuts or task widget.
+The same editor can run locally in a browser. Complete the installation steps above, then run this command in the project folder for the browser edition.
 
 ```sh
 npm start
 ```
 
-Open [http://127.0.0.1:5189](http://127.0.0.1:5189). The browser and desktop maintain separate vaults. Keep the same browser profile and URL, and use encrypted export and restore to transfer notes between them.
+Open [http://127.0.0.1:5189](http://127.0.0.1:5189). The floating window, global shortcuts and task widget are desktop-only features. Press **Ctrl+C** in the terminal to stop the browser edition. The browser and desktop maintain separate vaults. Keep the same browser profile and URL, and use encrypted export and restore to transfer notes between them.
 
 ![Original editor in the browser](docs/editor.png)
 
-## How to use the notebook
+## Organise and manage notes
 
-1. Open the sidebar and select **New Entry** to add a note. Click the title to rename it or the icon to change its appearance.
-2. Type in the editor, select text to access formatting controls, and paste images directly into notes. Images are embedded locally.
-3. Select **Version History** in the header to view earlier saved versions. Restore the version you want after confirming.
-4. Open **Settings** to change the editor appearance, lock the vault, export a backup or restore an encrypted backup.
+- Open the sidebar and select **New Entry** to add another note. Click the note icon to change its appearance, or drag notes in the sidebar to reorder them.
+- Paste images directly into the editor. Images are embedded locally.
+- Select **Version History** in the header to view earlier saved versions, then confirm the version you want to restore.
+- Open **Settings** to change the editor appearance, lock the vault or manage backups.
 
-## Backups and recovery
+## Back up and restore your notes
 
-- **Export encrypted backup** creates a portable JSON archive containing all notes and their version history. Copy it to a separate trusted drive for protection against device failure.
-- The desktop app also keeps two rotating encrypted vault snapshots in its own application data directory. Use **Open encrypted backup folder** in the sidebar to find them.
-- **Restore encrypted backup** accepts an exported file. **Restore desktop backup** loads the latest available desktop snapshot. Enter the passphrase used by that backup. The app validates its contents before replacing the current vault.
-- Use the original vault passphrase to open saved data. There is no password reset service. Clearing browser site data or deleting the desktop application data removes that vault, so keep independent encrypted backups.
-- Autosave protects normal note switches and clean shutdowns. Sudden hardware failure or force-quitting before data is written can still lose the most recent edit.
+1. Open **Settings → Export encrypted backup** and save the JSON backup file. It contains all notes and their version history. Keep a copy on a separate trusted drive.
+2. To recover your notes, choose **Restore encrypted backup** and select the saved file. Enter the passphrase you used to protect that backup. The app verifies the backup before replacing the current vault.
+3. On desktop, **Open encrypted backup folder** in the sidebar shows the two rotating local backup snapshots. Use **Restore desktop backup** to load the latest available snapshot.
+
+Keep your passphrase and encrypted backups safe. Clearing browser site data or deleting the desktop application data removes that vault. Autosave protects normal note switches and clean shutdowns. A sudden hardware failure or force-quit before the latest change is saved can still lose that edit.
 
 ## Architecture and data protection
 
