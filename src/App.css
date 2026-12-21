@@ -1153,3 +1153,12 @@ th {
 @media (min-width: 769px) {
   .mobile-toolbar { display: none !important; }
 }
+/* Keep the shortcut chooser usable in a small floating editor. */
+.settings-card { max-height: 92vh; max-width: 94vw; overflow-y: auto; box-sizing: border-box; }
+.shortcut-card { padding: 20px; }
+.shortcut-card h2 { margin-bottom: 10px; font-size: 20px; }
+.shortcut-card p { font-size: 13px; line-height: 1.45; color: #bbb; margin: 0 0 10px; }
+.shortcut-card label { display: block; font-size: 13px; margin-bottom: 6px; }
+.shortcut-card input { box-sizing: border-box; width: 100%; padding: 9px 12px; border: 1px solid #555; border-radius: 8px; background: #111; color: white; font-size: 14px; margin-bottom: 8px; }
+.shortcut-card .shortcut-warning { color: #ff9d9d; }
+.secondary-shortcut { background: rgba(255,255,255,0.08) !important; color: #eee !important; }

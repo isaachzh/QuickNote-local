@@ -35,7 +35,7 @@ export function assertVaultArchive(archive) {
   if (!exactKeys(archive, ['format', 'version', 'salt', 'verifier', 'vault'])
       || archive.format !== VAULT_FORMAT || archive.version !== VAULT_VERSION
       || !isBase64(archive.salt) || decodedLength(archive.salt) !== 16) {
-    throw new Error('Invalid IsaacNote encrypted vault archive.');
+    throw new Error('Invalid QuickNote encrypted vault archive.');
   }
   assertCiphertext(archive.verifier, 1024);
   assertCiphertext(archive.vault, MAX_ARCHIVE_BYTES - 2048);

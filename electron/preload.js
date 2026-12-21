@@ -18,6 +18,8 @@ function onFlush(kind, callback) {
 contextBridge.exposeInMainWorld('electronAPI', {
   onBeforeHide: callback => onFlush('hide', callback),
   onBeforeQuit: callback => onFlush('quit', callback),
+  getNoteShortcut: () => ipcRenderer.invoke('shortcut:get'),
+  setNoteShortcut: key => ipcRenderer.invoke('shortcut:set', key),
   closeWindow: () => ipcRenderer.send('close-window'),
   toggleMaximize: () => ipcRenderer.send('toggle-maximize'),
   setOpacity: (value) => ipcRenderer.send('set-opacity', value),

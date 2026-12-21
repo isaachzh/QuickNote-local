@@ -13,7 +13,7 @@ export default class ErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error, info) {
-    console.error('IsaacNote render failed:', error?.name || 'Error');
+    console.error('QuickNote render failed:', error?.name || 'Error');
   }
 
   render() {

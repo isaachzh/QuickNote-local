@@ -8,14 +8,18 @@ import { assertVaultArchive, MAX_ARCHIVE_BYTES } from '../src/lib/vaultArchive.j
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 import fs from 'fs';
+import { createShortcutController, normalizeShortcut } from './shortcuts.js';
 import * as tasks from './tasks-store.js';
 
 // This standalone edition never opens the installed app's profile or Documents notes.
-const APP_NAME = 'IsaacNote Local';
+const APP_NAME = 'QuickNote';
+// Preserve the public edition's original path, including its encrypted vault.
+const LEGACY_PROFILE = 'IsaacNote Local';
 const testing = process.env.ISAACNOTE_TEST === '1';
 const profile = testing && process.env.ISAACNOTE_TEST_PROFILE
   ? path.resolve(process.env.ISAACNOTE_TEST_PROFILE)
-  : path.join(app.getPath('appData'), 'IsaacNote Local');
+  : path.join(app.getPath('appData'), LEGACY_PROFILE);
+const existingProfile = fs.existsSync(path.join(profile, 'Chromium'));
 fs.mkdirSync(profile, { recursive: true });
 app.setName(APP_NAME);
 app.setPath('userData', profile);
@@ -191,12 +195,13 @@ const PANEL_W_WIDE = 706;                 // both columns
 const PANEL_W_RULES = 350;                // rules column only
 const TOP_OFFSET = 130; // clears the X / minimise buttons + tab strip of maximised apps
 
-let config = { width: 600, height: 400 };
+let config = { width: 600, height: 400, noteShortcut: existingProfile ? 'Alt+Q' : '' };
 try {
   const configPath = path.join(app.getPath('userData'), 'isaacnote_config.json');
   if (fs.existsSync(configPath)) {
     const saved = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-    if (finiteBound(saved.width, 300, 4000) && finiteBound(saved.height, 250, 3000)) config = { width: saved.width, height: saved.height };
+    if (finiteBound(saved.width, 300, 4000) && finiteBound(saved.height, 250, 3000)) config = { ...config, width: saved.width, height: saved.height };
+    if (saved.noteShortcut === null || saved.noteShortcut === '' || normalizeShortcut(saved.noteShortcut)) config.noteShortcut = saved.noteShortcut === null || saved.noteShortcut === '' ? saved.noteShortcut : normalizeShortcut(saved.noteShortcut);
   }
 } catch (e) {
   console.error('Could not load window settings.');
@@ -204,10 +209,13 @@ try {
 
 const saveConfig = (newConfig) => {
   try {
-    config = { ...config, ...newConfig };
-    safeWrite(path.join(app.getPath('userData'), 'isaacnote_config.json'), JSON.stringify(config));
+    const next = { ...config, ...newConfig };
+    safeWrite(path.join(app.getPath('userData'), 'isaacnote_config.json'), JSON.stringify(next));
+    config = next;
+    return true;
   } catch (e) {
     console.error('Could not save window settings.');
+    return false;
   }
 };
 
@@ -626,38 +634,51 @@ if (!gotTheLock) {
     });
   });
 
+  let shortcuts;
+  let hasHud = false;
+  let okTasks = false;
+  function updateTray() {
+    if (!tray) return;
+    const active = shortcuts?.status().active;
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: active ? 'Toggle notes (' + active + ')' : 'Toggle notes', click: toggleWindow },
+      ...(hasHud ? [{ label: okTasks ? 'Toggle tasks (Alt+W)' : 'Toggle tasks', click: toggleHud }] : []),
+      { type: 'separator' },
+      { label: 'Quit', click: () => app.quit() },
+    ]));
+  }
   app.whenReady().then(() => {
     // Kill the default app menu — it silently binds Ctrl+W (close), Ctrl+R (reload,
     // which would wipe unsaved editor state) and F11. None are wanted in a tray app.
     Menu.setApplicationMenu(null);
     lockDownSession();
     createWindow();
-    const hasHud = setupTaskCodec();
+    hasHud = setupTaskCodec();
     if (hasHud) createHud();
 
     // Tray
     const icon = nativeImage.createFromPath(path.join(__dirname, 'icon.png'));
     tray = new Tray(icon);
     tray.setToolTip(APP_NAME);
-    tray.setContextMenu(Menu.buildFromTemplate([
-      { label: 'Toggle notes (Alt+Q)', click: toggleWindow },
-      ...(hasHud ? [{ label: 'Toggle tasks (Alt+W)', click: toggleHud }] : []),
-      { type: 'separator' },
-      { label: 'Quit', click: () => app.quit() },
-    ]));
     tray.on('double-click', toggleWindow);
-
-    // Hotkeys
-    const ok = !testing && globalShortcut.register('Alt+Q', toggleWindow);
-    const okTasks = hasHud && !testing && globalShortcut.register('Alt+W', toggleHud);
+    const enableShortcuts = !testing || process.env.ISAACNOTE_TEST_SHORTCUTS === '1';
+    okTasks = hasHud && !testing && globalShortcut.register('Alt+W', toggleHud);
+    saveConfig({ noteShortcut: config.noteShortcut });
+    shortcuts = createShortcutController({
+      initial: config.noteShortcut,
+      register: key => enableShortcuts && globalShortcut.register(key, toggleWindow),
+      unregister: key => globalShortcut.unregister(key),
+      persist: key => saveConfig({ noteShortcut: key }),
+    });
+    updateTray();
 
     // Hourly task nudge, configurable in the widget.
     if (hasHud && !testing) { scheduleHourly(); setTimeout(checkTrackerNudge, 8000); }
 
     if (!testing && Notification.isSupported()) {
       new Notification({
-        title: 'IsaacNote Local Ready',
-        body: `${ok ? 'Alt+Q notes' : 'Notes shortcut unavailable'} · ${okTasks ? 'Alt+W tasks' : 'Tasks shortcut unavailable'}`,
+        title: 'QuickNote Ready',
+        body: 'Open notes using your configured shortcut or the system tray.',
         silent: true,
       }).show();
     }
@@ -673,6 +694,13 @@ if (!gotTheLock) {
     clearTimeout(snoozeTimer);
     clearTimeout(autoCollapseTimer);
     clearInterval(animTimer);
+  });
+
+  noteHandle('shortcut:get', () => shortcuts.status());
+  noteHandle('shortcut:set', (_event, key) => {
+    const result = shortcuts.change(key);
+    updateTray();
+    return result;
   });
 
   noteOn('close-window', () => { void hideNoteWindow(); });
@@ -765,7 +793,7 @@ if (!gotTheLock) {
     try {
       const bytes = archiveBytes(archive);
       const chosen = await dialog.showSaveDialog(mainWindow, {
-        title: 'Export encrypted vault', defaultPath: 'isaacnote-vault.json',
+        title: 'Export encrypted vault', defaultPath: 'quicknote-vault.json',
         filters: [{ name: 'Encrypted vault', extensions: ['json'] }],
       });
       if (chosen.canceled || !chosen.filePath) return { success: false, canceled: true };

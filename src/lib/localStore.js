@@ -31,7 +31,7 @@ function database() {
         resolve(storage);
       };
       open.onerror = () => reject(open.error);
-      open.onblocked = () => reject(new Error('Close other IsaacNote windows and reopen the vault.'));
+      open.onblocked = () => reject(new Error('Close other QuickNote windows and reopen the vault.'));
     });
     connection.catch(() => { connection = undefined; });
   }

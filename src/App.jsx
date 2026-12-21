@@ -26,6 +26,7 @@ import {
 import { DndContext, closestCenter } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { shortcutFromKeyEvent } from './lib/shortcutCapture.js';
 import './App.css';
 
 // Embedded raster images are kept in the encrypted note. Ignore remote images in pasted HTML.
@@ -77,6 +78,45 @@ function clearEditorHistory(editor) {
 // True only inside the Electron desktop app (preload injects electronAPI). Used to hide
 // window-chrome controls + desktop-only settings in the browser/PWA build.
 const isElectron = typeof window !== 'undefined' && !!window.electronAPI;
+
+function ShortcutPanel({ status, setStatus, onDone }) {
+  const [value, setValue] = useState(status.requested || '');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const save = async key => {
+    setBusy(true); setError('');
+    try {
+      const result = await window.electronAPI.setNoteShortcut(key);
+      if (!result.success) { setError(result.error); return; }
+      setStatus(result); onDone();
+    } catch { setError('Could not update the shortcut. Try again or use the system tray.'); }
+    finally { setBusy(false); }
+  };
+  return <div className="settings-panel" style={{ zIndex: 3000000, WebkitAppRegion: 'no-drag' }}>
+    <div className="settings-card shortcut-card" role="dialog" aria-label="Choose your note shortcut">
+      <h2>{status.configured ? 'Note shortcut' : 'Choose your shortcut'}</h2>
+      <p>Which keys should open or hide QuickNote from any app? Press your preferred combination in the field below, or type it.</p>
+      <label htmlFor="note-shortcut">Global note shortcut</label>
+      <input id="note-shortcut" type="text" value={value} placeholder="e.g. Ctrl+Shift+N" autoFocus
+        onChange={e => { setValue(e.target.value); setError(''); }}
+        onKeyDown={e => {
+          const captured = shortcutFromKeyEvent(e);
+          if (!captured) return;
+          e.preventDefault();
+          e.stopPropagation();
+          setValue(captured);
+          setError('');
+        }}
+        maxLength={80} autoComplete="off" spellCheck={false} disabled={busy} />
+      {status.requested && !status.active && <p className="shortcut-warning">Your saved shortcut is currently unavailable. Choose another or use the tray.</p>}
+      {error && <p className="shortcut-warning" role="alert">{error}</p>}
+      <button className="done-btn" disabled={busy || !value.trim()} onClick={() => save(value)}>Save shortcut</button>
+      <button className="done-btn secondary-shortcut" disabled={busy} onClick={() => save(null)}>Use system tray only</button>
+      {status.configured && <button className="done-btn secondary-shortcut" disabled={busy} onClick={onDone}>Cancel</button>}
+    </div>
+  </div>;
+}
+
 
 // Live mobile breakpoint — reacts to resize/rotate (replaces a frozen useMemo).
 function useIsMobile(bp = 768) {
@@ -357,6 +397,18 @@ function App() {
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [tempTitle, setTempTitle] = useState('');
   const [showSettings, setShowSettings] = useState(false);
+  const [shortcutStatus, setShortcutStatus] = useState(null);
+  const [showShortcut, setShowShortcut] = useState(false);
+  useEffect(() => {
+    if (!isElectron) return;
+    let current = true;
+    window.electronAPI.getNoteShortcut().then(status => {
+      if (!current) return;
+      setShortcutStatus(status);
+      if (!status.configured || (status.requested && !status.active)) setShowShortcut(true);
+    }).catch(() => {});
+    return () => { current = false; };
+  }, []);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(localStorage.getItem('sidebar-collapsed') !== 'false');
   const [contextMenuPos, setContextMenuPos] = useState(null);
@@ -1097,7 +1149,7 @@ function App() {
       } else {
         const url = URL.createObjectURL(new Blob([JSON.stringify(archive)], { type: 'application/json' }));
         const anchor = document.createElement('a'); anchor.href = url;
-        anchor.download = `isaacnote-vault-${new Date().toISOString().slice(0,10)}.json`;
+        anchor.download = `quicknote-vault-${new Date().toISOString().slice(0,10)}.json`;
         document.body.append(anchor); anchor.click(); anchor.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
       showToast('Encrypted vault backup exported.');
@@ -1154,17 +1206,21 @@ function App() {
     </div>
   );
 
+  const shortcutDialog = isElectron && showShortcut && shortcutStatus && (
+    <ShortcutPanel status={shortcutStatus} setStatus={setShortcutStatus} onDone={() => setShowShortcut(false)} />
+  );
+
   // E2EE lock gate — render the passphrase screen until the in-memory key is set.
   // (Placed after ALL hooks so React's rules-of-hooks hold.)
   if (!unlocked) {
     const wrap = { position: 'fixed', inset: 0, background: '#0a0a0a', color: '#eee', display: 'flex', alignItems: 'center', justifyContent: 'center', WebkitAppRegion: 'drag' };
-    const card = { width: 320, maxWidth: '85vw', background: '#141414', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 12, WebkitAppRegion: 'no-drag' };
+    const card = { width: 320, maxWidth: '85vw', maxHeight: '95vh', overflowY: 'auto', background: '#141414', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 12, WebkitAppRegion: 'no-drag' };
     const inp = { background: '#0e0e0e', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 8, color: '#fff', padding: '10px 12px', fontSize: 14, outline: 'none' };
     const btn = { background: '#2a6cff', border: 'none', borderRadius: 8, color: '#fff', padding: '10px 12px', fontSize: 14, cursor: 'pointer', opacity: unlocking ? 0.6 : 1 };
     return (
       <div style={wrap}>
         <form style={card} onSubmit={handleUnlock}>
-          <div style={{ fontSize: 18, fontWeight: 600 }}>🔒 IsaacNote Local</div>
+          <div style={{ fontSize: 18, fontWeight: 600 }}>🔒 QuickNote</div>
           {e2eeStage === 'loading' && <div style={{ fontSize: 13, opacity: 0.7 }}>Loading…</div>}
           {e2eeStage === 'create' && (
             <>
@@ -1186,16 +1242,17 @@ function App() {
           {e2eeStage === 'error' && <button style={btn} type="button" onClick={() => window.location.reload()}>Retry</button>}
           {e2eeStage !== 'loading' && <button style={{ ...btn, background: '#242424' }} type="button" onClick={() => restoreFileRef.current?.click()} disabled={unlocking}>Restore encrypted backup</button>}
           {isElectron && e2eeStage !== 'loading' && <button style={{ ...btn, background: '#242424' }} type="button" onClick={loadDesktopBackup} disabled={unlocking}>Restore desktop backup</button>}
+          {isElectron && shortcutStatus && <button style={{ ...btn, background: '#242424' }} type="button" onClick={() => setShowShortcut(true)}>Note shortcut: {shortcutStatus.active || 'System tray'}</button>}
           {isElectron && <button style={{ ...btn, background: '#242424' }} type="button" onClick={() => window.electronAPI?.closeWindow()}>Hide window</button>}
         </form>
-        {restoreInput}{restoreDialog}
+        {restoreInput}{restoreDialog}{shortcutDialog}
       </div>
     );
   }
 
   return (
     <div className={`app-container ${isElectron ? 'is-electron' : ''} ${isFullscreen ? 'is-maximized' : ''} ${isSidebarCollapsed ? 'sidebar-collapsed' : 'sidebar-expanded'}`} onClick={() => { if (contextMenuPos) setContextMenuPos(null); if (showOverflow) setShowOverflow(false); if (showIconPicker) setShowIconPicker(false); if (mobilePopover) setMobilePopover(null); }}>
-      {restoreInput}{restoreDialog}
+      {restoreInput}{restoreDialog}{shortcutDialog}
       {/* Global Search Overlay (Ctrl+P) */}
       {showSearch && (
         <div className="search-overlay" onClick={(e) => { if (e.target === e.currentTarget) setShowSearch(false); }}>
@@ -1243,14 +1300,15 @@ function App() {
         <div className="settings-panel" onClick={(e) => { if (e.target === e.currentTarget) setShowSettings(false); }}>
           <div className="settings-card">
             <h2>Preferences</h2>
+            {isElectron && shortcutStatus && <div className="setting-group"><div className="setting-label-row"><label>Global note shortcut</label><span className="setting-value">{shortcutStatus.active || 'System tray'}</span></div><button className="done-btn secondary-shortcut" onClick={() => setShowShortcut(true)}>Change shortcut</button></div>}
             <div className="setting-group"><div className="setting-label-row"><label><Type size={18} /> Font Size</label><span className="setting-value">{fontSize}px</span></div><input type="range" min="12" max="32" step="1" value={fontSize} onChange={(e) => setFontSize(parseInt(e.target.value))} /></div>
             {isElectron && (<div className="setting-group"><div className="setting-label-row"><label><Eye size={18} /> Window Opacity</label><span className="setting-value">{Math.round(windowOpacity * 100)}%</span></div><input type="range" min="0.50" max="1.0" step="0.01" value={windowOpacity} onChange={(e) => setWindowOpacity(parseFloat(e.target.value))} /></div>)}
             <div className="setting-group">
               <div className="setting-label-row"><label>🔒 Local encrypted vault</label></div>
-              <button className="done-btn" style={{ background: 'rgba(255,255,255,0.06)' }} onClick={lockVault}>Lock vault</button>
-              <button className="done-btn" style={{ background: 'rgba(255,255,255,0.06)' }} onClick={exportEncrypted}>Export encrypted backup</button>
-              <button className="done-btn" style={{ background: 'rgba(255,255,255,0.06)' }} onClick={() => restoreFileRef.current?.click()}>Restore encrypted backup</button>
-              {isElectron && <button className="done-btn" style={{ background: 'rgba(255,255,255,0.06)' }} onClick={loadDesktopBackup}>Restore desktop backup</button>}
+              <button className="done-btn secondary-shortcut" onClick={lockVault}>Lock vault</button>
+              <button className="done-btn secondary-shortcut" onClick={exportEncrypted}>Export encrypted backup</button>
+              <button className="done-btn secondary-shortcut" onClick={() => restoreFileRef.current?.click()}>Restore encrypted backup</button>
+              {isElectron && <button className="done-btn secondary-shortcut" onClick={loadDesktopBackup}>Restore desktop backup</button>}
             </div>
             <button className="done-btn" onClick={() => setShowSettings(false)}>Done</button>
           </div>
@@ -1380,7 +1438,7 @@ function App() {
       <aside className="sidebar">
         <div className="sidebar-header">
            <button className="hamburger-btn" onClick={(e) => { e.stopPropagation(); setIsSidebarCollapsed(!isSidebarCollapsed); }}><Menu size={24} /></button>
-           <span className="sidebar-title">ISAACNOTE</span>
+           <span className="sidebar-title">QUICKNOTE</span>
         </div>
         <div className="sidebar-scroll">
           <DndContext collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
